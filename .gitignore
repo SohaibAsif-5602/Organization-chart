@@ -1,3 +1,6 @@
+server/data/*.db
+server/uploads/*
+!server/uploads/.gitkeep
 # Node modules
 node_modules/
 

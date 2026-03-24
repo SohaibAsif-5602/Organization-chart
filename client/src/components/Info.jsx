@@ -1,78 +1,35 @@
-import React from 'react'
-import './Info.css'
+import React from 'react';
+import './Info.css';
 
-function Info({BPS,Designation,Branch,image}) {
-  
-
+function Info({ BPS, Designation, Branch, Email, ContactNumber, image }) {
+  const rows = [
+    { label: 'BPS', value: `BPS-${BPS ?? 'N/A'}` },
+    { label: 'Designation', value: Designation || 'Not provided' },
+    { label: 'Branch', value: Branch || 'Not provided' },
+    { label: 'Contact Number', value: ContactNumber || 'Not provided' },
+    { label: 'Email', value: Email || 'Not provided' },
+    { label: 'Date of Joining', value: '12-4-2002' },
+    { label: 'Date of Retirement', value: '12-4-20056' }
+  ];
 
   return (
-    <div className="node-container">
-      <div className='contentbody'>
-        <div className='image1'>
-          <img src={image} alt='member' />
+    <article className="info-card">
+      <div className="info-card__body">
+        <div className="info-card__imageWrap">
+          <img src={image} alt="member" className="info-card__image" />
         </div>
-        <div className='member-data'>
-          <div className='data'>
-            <div className='color1'>
-              BPS
+
+        <div className="info-card__details">
+          {rows.map((row) => (
+            <div key={row.label} className="info-card__row">
+              <span className="info-card__label">{row.label}</span>
+              <span className="info-card__value">{row.value}</span>
             </div>
-            <div className='color2'>
-              BPS-{BPS}
-            </div>
-          </div>
-          <div className='data'>
-            <div className='color1'>
-              Designation
-            </div >
-            <div className='color2'>  {Designation}
-            </div>
-          </div>
-          <div className='data'>
-            <div className='color1'>
-              Branch
-            </div>
-            <div className='color2'>
-              {Branch}
-            </div>
-          </div>
-          <div className='data'>
-            <div className='color1'>
-            Contact Number
-            </div>
-            <div className='color2'>
-              03405608766
-            </div>
-          </div>
-          <div className='data'>
-            <div className='color1'>
-            Email
-            </div>
-            <div className='color2'>
-              SOHAIBASIF.5647@gmail.com
-            </div>
-          </div>
-          <div className='data'>
-            <div className='color1'>
-              Date of Joining
-            </div>
-            <div className='color2'>
-              12-4-2002
-            </div>
-          </div>
-          <div className='data'>
-            <div className='color1'>
-              Date of Retirement
-            </div>
-            <div className='color2'>
-              12-4-20056
-            </div>
-          </div>
+          ))}
         </div>
       </div>
-    </div>
-  )
+    </article>
+  );
 }
 
-export default Info
-
-
+export default Info;

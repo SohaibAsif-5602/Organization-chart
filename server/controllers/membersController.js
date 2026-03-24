@@ -1,127 +1,179 @@
-import { sql } from '../config/db.js';
+import { db } from '../config/db.js';
 
-const getAllMembers = (req, res) => {
-    const query = "SELECT * FROM members";
-    sql.query(query, (err, result) => {
-        if (err) return res.status(500).json({ msg: "Error fetching members", error: err });
+const parseChildrenIds = (value) => {
+    if (!value) return [];
+    if (Array.isArray(value)) return value.map(String);
+    try {
+        const parsed = JSON.parse(value);
+        return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+        return [];
+    }
+};
 
-        const modifiedResult = result.map(member => ({
-            ...member,
-            id: member.id.toString()
-        }));
+const normalizeMember = (member) => ({
+    ...member,
+    id: String(member.id),
+    parentId: member.parentId ? String(member.parentId) : null,
+    childrenIds: parseChildrenIds(member.childrenIds)
+});
 
-        res.json(modifiedResult);
-    });
+const getChildrenIdsForParent = (parentId) => {
+    const row = db.prepare('SELECT childrenIds FROM members WHERE id = ?').get(parentId);
+    return parseChildrenIds(row?.childrenIds);
+};
+
+const setChildrenIdsForParent = (parentId, ids) => {
+    db.prepare('UPDATE members SET childrenIds = ? WHERE id = ?').run(JSON.stringify(ids), String(parentId));
+};
+
+const addChildToParent = (parentId, childId) => {
+    if (!parentId) return;
+    const children = getChildrenIdsForParent(parentId);
+    const childIdStr = String(childId);
+    if (!children.includes(childIdStr)) {
+        children.push(childIdStr);
+        setChildrenIdsForParent(parentId, children);
+    }
+};
+
+const removeChildFromParent = (parentId, childId) => {
+    if (!parentId) return;
+    const childIdStr = String(childId);
+    const children = getChildrenIdsForParent(parentId).filter((id) => id !== childIdStr);
+    setChildrenIdsForParent(parentId, children);
 };
 
 const getLastId = () => {
-    return new Promise((resolve, reject) => {
-        const query = `SELECT MAX(CAST(id AS UNSIGNED)) AS lastId FROM MEMBERS;`;
-        sql.query(query, (err, result) => {
-            if (err) return reject(err);
-            const lastId = result[0]?.lastId || null;
-            resolve(lastId);
-        });
-    });
+    const row = db.prepare('SELECT MAX(CAST(id AS INTEGER)) AS lastId FROM members').get();
+    return row?.lastId || 0;
 };
 
-const addMember = async (req, res) => {
+const getAllMembers = (req, res) => {
     try {
-        const id = await getLastId();
-        const newId = (parseInt(id, 10) + 1).toString();
-        const { BPS, memberName, designation, Branch, parentId,  imageLink } = req.body;
-        const childrenIds=[]
-        const query = `INSERT INTO members (id, BPS, memberName, designation, Branch, parentId, childrenIds, imageLink) 
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;
+        const result = db
+            .prepare('SELECT * FROM members ORDER BY CAST(id AS INTEGER), id')
+            .all();
+        res.json(result.map(normalizeMember));
+    } catch (error) {
+        res.status(500).json({ msg: 'Error fetching members', error: error.message });
+    }
+};
 
-        sql.query(query, [
-            newId, 
-            BPS, 
-            memberName, 
-            designation || null,  
-            Branch || null, 
-            parentId || null, 
-            JSON.stringify(childrenIds),  
-            imageLink || null
-        ], (err, result) => {
-            if (err) return res.status(500).json({ msg: "Error creating member", error: err });
+const addMember = (req, res) => {
+    try {
+        const lastId = getLastId();
+        const newId = String(lastId + 1);
+        const { BPS, memberName, designation, Branch, email, contactNumber, parentId, imageLink } = req.body;
+        const uploadedImage = req.file ? `/uploads/${req.file.filename}` : null;
 
-            if (parentId) {
-                const query2 = `UPDATE members SET childrenIds = JSON_ARRAY_APPEND(childrenIds, '$', ?) WHERE id = ?;`;
-                sql.query(query2, [newId, parentId], (err) => {
-                    if (err) return res.status(500).json({ msg: "Error updating parent's childrenIds", error: err });
-                });
-            }
+        db.prepare(
+            `INSERT INTO members (id, BPS, memberName, designation, Branch, email, contactNumber, parentId, childrenIds, imageLink)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+            newId,
+            BPS ?? null,
+            memberName,
+            designation || null,
+            Branch || null,
+            email || null,
+            contactNumber || null,
+            parentId || null,
+            JSON.stringify([]),
+            uploadedImage || imageLink || null
+        );
 
-            res.json({ msg: "Member added successfully", result });
-        });
+        if (BPS !== undefined && BPS !== null && String(BPS).trim() !== '') {
+            db.prepare('INSERT OR IGNORE INTO bps_scales (value) VALUES (?)').run(Number.parseInt(BPS, 10));
+        }
 
-    } catch (err) {
-        res.status(500).json({ msg: "Internal server error", error: err });
+        if (Branch && String(Branch).trim() !== '') {
+            db.prepare('INSERT OR IGNORE INTO branches (name) VALUES (?)').run(String(Branch).trim());
+        }
+
+        if (parentId) {
+            addChildToParent(parentId, newId);
+        }
+
+        res.json({ msg: 'Member added successfully', id: newId });
+    } catch (error) {
+        res.status(500).json({ msg: 'Error creating member', error: error.message });
     }
 };
 
 const updateMember = (req, res) => {
-    const { id } = req.params;
-    const { BPS, memberName, designation, Branch, parentId, imageLink } = req.body;
+    try {
+        const { id } = req.params;
+        const { BPS, memberName, designation, Branch, email, contactNumber, parentId, imageLink } = req.body;
+        const uploadedImage = req.file ? `/uploads/${req.file.filename}` : null;
 
-    const getParentQuery = "SELECT parentId FROM members WHERE id = ?";
-    sql.query(getParentQuery, [id], (err, result) => {
-        if (err) return res.status(500).json({ msg: "Error fetching current parentId", error: err });
-
-        const currentParentId = result[0]?.parentId;
-
-        if (currentParentId !== parentId) {
-            if (currentParentId) {
-                const removeChildQuery = `UPDATE members SET childrenIds = JSON_REMOVE(childrenIds, JSON_UNQUOTE(JSON_SEARCH(childrenIds, 'one', ?))) WHERE id = ?`;
-                sql.query(removeChildQuery, [id, currentParentId], (err) => {
-                    if (err) return res.status(500).json({ msg: "Error removing member from previous parent's childrenIds", error: err });
-                });
-            }
-
-            if (parentId) {
-                const addChildQuery = `UPDATE members SET childrenIds = JSON_ARRAY_APPEND(childrenIds, '$', ?) WHERE id = ?`;
-                sql.query(addChildQuery, [id, parentId], (err) => {
-                    if (err) return res.status(500).json({ msg: "Error adding member to new parent's childrenIds", error: err });
-                });
-            }
+        const existing = db.prepare('SELECT parentId FROM members WHERE id = ?').get(id);
+        if (!existing) {
+            return res.status(404).json({ msg: 'Member not found' });
         }
 
-        const updateMemberQuery = "UPDATE members SET BPS = ?, memberName = ?, designation = ?, Branch = ?, parentId = ?, imageLink = ? WHERE id = ?";
-        sql.query(updateMemberQuery, [BPS, memberName, designation, Branch, parentId || null, imageLink, id], (err, result) => {
-            if (err) return res.status(500).json({ msg: "Error updating member", error: err });
-            res.json({ msg: "Member updated successfully", result });
-        });
-    });
+        const currentParentId = existing.parentId ? String(existing.parentId) : null;
+        const newParentId = parentId ? String(parentId) : null;
+
+        if (currentParentId !== newParentId) {
+            if (currentParentId) removeChildFromParent(currentParentId, id);
+            if (newParentId) addChildToParent(newParentId, id);
+        }
+
+        db.prepare(
+            `UPDATE members
+             SET BPS = ?, memberName = ?, designation = ?, Branch = ?, email = ?, contactNumber = ?, parentId = ?, imageLink = ?
+             WHERE id = ?`
+        ).run(
+            BPS ?? null,
+            memberName,
+            designation || null,
+            Branch || null,
+            email || null,
+            contactNumber || null,
+            newParentId,
+            uploadedImage || imageLink || null,
+            id
+        );
+
+        if (BPS !== undefined && BPS !== null && String(BPS).trim() !== '') {
+            db.prepare('INSERT OR IGNORE INTO bps_scales (value) VALUES (?)').run(Number.parseInt(BPS, 10));
+        }
+
+        if (Branch && String(Branch).trim() !== '') {
+            db.prepare('INSERT OR IGNORE INTO branches (name) VALUES (?)').run(String(Branch).trim());
+        }
+
+        res.json({ msg: 'Member updated successfully' });
+    } catch (error) {
+        res.status(500).json({ msg: 'Error updating member', error: error.message });
+    }
 };
 
 const deleteMember = (req, res) => {
-    const { id } = req.params;
+    try {
+        const { id } = req.params;
 
-    const findParentQuery = "SELECT parentId FROM members WHERE id = ?";
-    sql.query(findParentQuery, [id], (err, result) => {
-        if (err) return res.status(500).json({ msg: "Error finding parent", error: err });
-
-        const parentId = result[0]?.parentId;
-        if (parentId) {
-            const updateParentQuery = `UPDATE members SET childrenIds = JSON_REMOVE(childrenIds, JSON_UNQUOTE(JSON_SEARCH(childrenIds, 'one', ?))) WHERE id = ?`;
-            sql.query(updateParentQuery, [id, parentId], (err) => {
-                if (err) return res.status(500).json({ msg: "Error updating parent", error: err });
-
-                const deleteQuery = "DELETE FROM members WHERE id = ?";
-                sql.query(deleteQuery, [id], (err, result) => {
-                    if (err) return res.status(500).json({ msg: "Error deleting member", error: err });
-                    res.json({ msg: "Member deleted successfully and parent updated", result });
-                });
-            });
-        } else {
-            const deleteQuery = "DELETE FROM members WHERE id = ?";
-            sql.query(deleteQuery, [id], (err, result) => {
-                if (err) return res.status(500).json({ msg: "Error deleting member", error: err });
-                res.json({ msg: "Member deleted successfully", result });
-            });
+        const existing = db.prepare('SELECT parentId, childrenIds FROM members WHERE id = ?').get(id);
+        if (!existing) {
+            return res.status(404).json({ msg: 'Member not found' });
         }
-    });
+
+        const children = parseChildrenIds(existing.childrenIds);
+        if (children.length > 0) {
+            return res.status(400).json({ msg: 'This member has children and cannot be deleted.' });
+        }
+
+        const parentId = existing.parentId ? String(existing.parentId) : null;
+        if (parentId) {
+            removeChildFromParent(parentId, id);
+        }
+
+        db.prepare('DELETE FROM members WHERE id = ?').run(id);
+        res.json({ msg: 'Member deleted successfully' });
+    } catch (error) {
+        res.status(500).json({ msg: 'Error deleting member', error: error.message });
+    }
 };
 
 export { getAllMembers, addMember, updateMember, deleteMember };

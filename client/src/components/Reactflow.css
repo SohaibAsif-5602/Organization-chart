@@ -1,4 +1,179 @@
 .hide-connectors .react-flow__handle {
-    visibility: hidden;
+  visibility: hidden;
+}
+
+.chart-wrapper {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 520px;
+  position: relative;
+  overflow: hidden;
+  background: #ffffff;
+  color: #000000;
+}
+
+.chart-wrapper .react-flow {
+  width: 100%;
+  height: 100%;
+}
+
+.chart-wrapper .react-flow__controls {
+  border: 1px solid #cfe8c5;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(48, 158, 12, 0.12);
+}
+
+.chart-wrapper .react-flow__controls-button {
+  width: 38px;
+  height: 38px;
+  background: #ffffff;
+  border-bottom: 1px solid #e8f4e2;
+  color: #257a0a;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.chart-wrapper .react-flow__controls-button:hover {
+  background: #eff9eb;
+  color: #1d6208;
+}
+
+.chart-wrapper .react-flow__minimap {
+  border: 1px solid #cfe8c5;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(48, 158, 12, 0.16);
+}
+
+.chart-controls-panel {
+  width: min(280px, calc(100vw - 48px));
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid #cfe8c5;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 10px 30px rgba(48, 158, 12, 0.14);
+  backdrop-filter: blur(8px);
+}
+
+.chart-controls-panel__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.chart-controls-panel__header strong {
+  display: block;
+  color: #1d6208;
+  font-size: 0.95rem;
+  margin-bottom: 3px;
+}
+
+.chart-controls-panel__header p {
+  margin: 0;
+  color: #538346;
+  font-size: 0.78rem;
+}
+
+.chart-controls-panel__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #eff9eb;
+  color: #257a0a;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chart-controls-panel__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.chart-controls-panel__btn {
+  border: 1px solid #cfe8c5;
+  background: #ffffff;
+  color: #257a0a;
+  border-radius: 10px;
+  padding: 9px 10px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.chart-controls-panel__btn:hover {
+  background: #f2fbef;
+  border-color: #309e0c;
+  transform: translateY(-1px);
+}
+
+.chart-controls-panel__btn--primary {
+  background: #309e0c;
+  color: #ffffff;
+  border-color: #309e0c;
+}
+
+.chart-controls-panel__btn--primary:hover {
+  background: #257a0a;
+  border-color: #257a0a;
+}
+
+.chart-controls-panel__hint {
+  margin: 10px 0 0;
+  color: #538346;
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+/* Responsive member detail modal */
+.member-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+}
+
+.member-modal {
+  width: min(600px, 100%);
+  border-radius: 14px;
+  border: 2px solid #FF474C;
+  background: white;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+/* BPS scale chart inside ReactFlow Panel */
+.bps-panel {
+  background: #E6FFE2;
+  border: 1px solid #309e0c;
+  border-radius: 8px;
+  font-size: 0.78em;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  color: #309e0c;
+  max-height: calc(100vh - 180px);
+  overflow-y: auto;
+}
+
+@media (max-width: 768px) {
+  .chart-controls-panel {
+    width: min(240px, calc(100vw - 32px));
+    padding: 12px;
   }
-  
+
+  .chart-controls-panel__actions {
+    grid-template-columns: 1fr;
+  }
+}

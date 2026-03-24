@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import PropTypes from 'prop-types';
 import { HiOutlinePlusSm } from "react-icons/hi";
 import './Reactflow.css';
 import {
   ReactFlow,
   MiniMap,
   Controls,
+  Panel,
   useNodesState,
   useEdgesState,
   addEdge,
@@ -16,12 +18,14 @@ import '@xyflow/react/dist/style.css';
 import dagre from 'dagre';
 import Modal from "./Info.jsx";
 import Scalechart from "./BPSscalechart.jsx";
+import API_BASE_URL from '../services/api.js';
+import { getCachedMembers, setCachedMembers } from '../services/memberCache.js';
 
 export default function Reactflowchart({ filter }) {
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [expandedNodes, setExpandedNodes] = useState({});
-  const [data, setData] = useState([]);
+  const [data, setData] = useState(() => getCachedMembers());
   const { fitView, setCenter } = useReactFlow();
   const [clicktimeout, Setclicktimeout] = useState(null);
   const [ismodalvisible, Setismodalvisible] = useState(false);
@@ -29,17 +33,98 @@ export default function Reactflowchart({ filter }) {
   const [childpos, Setchildpos] = useState({ x: 0, y: 0 });
   const [posid, Setposid] = useState(null);
 
-  useEffect(() => {
-    axios.get('http://localhost:8080/')
-      .then(res => setData(res.data))
-      .catch(err => console.log(err));
+  const normalizeBranch = useCallback((value) => String(value ?? '').trim().toLowerCase(), []);
+
+  const normalizedFilter = useMemo(() => normalizeBranch(filter), [filter, normalizeBranch]);
+
+  const doesMemberMatchFilter = useCallback((member) => {
+    if (!normalizedFilter) return true;
+    return normalizeBranch(member?.Branch) === normalizedFilter;
+  }, [normalizeBranch, normalizedFilter]);
+
+  const visibleNodeCount = useMemo(
+    () => nodes.filter((node) => !node.hidden).length,
+    [nodes]
+  );
+
+  const fetchMembers = useCallback(async () => {
+    try {
+      const res = await axios.get(`${API_BASE_URL}/`);
+      setData(res.data);
+      setCachedMembers(res.data);
+    } catch (err) {
+      const cachedMembers = getCachedMembers();
+      if (cachedMembers.length > 0) {
+        setData(cachedMembers);
+        console.warn('Using cached member data because server is unavailable.', err);
+      } else {
+        console.error('Unable to load member data from server and no cache was found.', err);
+      }
+    }
   }, []);
+
+  useEffect(() => {
+    fetchMembers();
+
+    const handleFocus = () => fetchMembers();
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [fetchMembers]);
+
+  const nodecolor = useCallback((BPS) => {
+    const colors = {
+      21: "#FF66B2", 20: '#FF66FF', 19: '#3399FF', 18: '#C0C0C0', 17: '#FFFF44',
+      16: '#B2FF44', 15: '#FFB244', 14: '#66B2FF', 13: '#FF6666', 12: '#66FF66',
+      11: '#FFCC66', 10: '#FF99FF', 9: '#66FFCC', 8: '#FF9966', 7: '#99FF99',
+      6: '#FF6666', 5: '#66CCFF', 4: '#FFCCCC', 3: '#CCFF66', 2: '#FFCC99',
+      1: '#FF99CC'
+    };
+    return colors[BPS] || '#FF474C';
+  }, []);
+
+  const hasChildren = useCallback((nodeId) => {
+    const member = data.find(m => m.id === nodeId);
+    return member && member.childrenIds && member.childrenIds.length > 0;
+  }, [data]);
+
+  const initializeDagreLayout = useCallback(() => {
+    const g = new dagre.graphlib.Graph();
+    g.setGraph({ nodesep: 250, ranksep: 300 });
+    g.setDefaultEdgeLabel(() => ({}));
+
+    data.forEach(member => {
+      g.setNode(member.id, { label: member.memberName });
+      member.childrenIds.forEach(childId => {
+        g.setEdge(member.id, childId);
+      });
+    });
+
+    dagre.layout(g);
+    return g;
+  }, [data]);
+
+  const findavgchildpos = useCallback((nodeid) => {
+    const member = data.find(m => m.id === nodeid);
+    if (member && member.childrenIds.length > 0) {
+      const childNodes = member.childrenIds.map(childId => nodes.find(node => node.id === childId)).filter(node => node);
+      if (childNodes.length > 0) {
+        const totalX = childNodes.reduce((sum, node) => sum + node.position.x, 0);
+        const avgX = totalX / childNodes.length;
+        const avgY = childNodes[0].position.y;
+        return { x: avgX, y: avgY };
+      }
+    }
+    return { x: 0, y: 0 };
+  }, [data, nodes]);
 
   useEffect(() => {
     const id = posid;
     const avg = findavgchildpos(id);
     Setchildpos(avg);
-  }, [nodes]);
+  }, [findavgchildpos, posid]);
 
   useEffect(() => {
     if (childpos.x !== 0 && childpos.y !== 0) {
@@ -55,7 +140,7 @@ export default function Reactflowchart({ filter }) {
         minZoom: 0.5,
       });
     }
-  }, [childpos]);
+  }, [childpos, fitView, setCenter]);
 
   const onDoubleclick = (nodeid) => {
     Setismodalvisible(true);
@@ -84,51 +169,32 @@ export default function Reactflowchart({ filter }) {
     }
   };
 
-  const nodecolor = (BPS) => {
-    const colors = {
-      21: "#FF66B2", 20: '#FF66FF', 19: '#3399FF', 18: '#C0C0C0', 17: '#FFFF44',
-      16: '#B2FF44', 15: '#FFB244', 14: '#66B2FF', 13: '#FF6666', 12: '#66FF66',
-      11: '#FFCC66', 10: '#FF99FF', 9: '#66FFCC', 8: '#FF9966', 7: '#99FF99',
-      6: '#FF6666', 5: '#66CCFF', 4: '#FFCCCC', 3: '#CCFF66', 2: '#FFCC99',
-      1: '#FF99CC'
-    };
-    return colors[BPS] || '#FF474C';
-  };
-
-  const hasChildren = (nodeId) => {
-    const member = data.find(m => m.id === nodeId);
-    return member && member.childrenIds && member.childrenIds.length > 0;
-  };
-
-  const initializeDagreLayout = () => {
-    const g = new dagre.graphlib.Graph();
-    g.setGraph({ nodesep: 250, ranksep: 300 });
-    g.setDefaultEdgeLabel(() => ({}));
-
-    data.forEach(member => {
-      g.setNode(member.id, { label: member.memberName });
-      member.childrenIds.forEach(childId => {
-        g.setEdge(member.id, childId);
-      });
-    });
-
-    dagre.layout(g);
-    return g;
-  };
-
-  const findavgchildpos = (nodeid) => {
-    const member = data.find(m => m.id === nodeid);
-    if (member && member.childrenIds.length > 0) {
-      const childNodes = member.childrenIds.map(childId => nodes.find(node => node.id === childId)).filter(node => node);
-      if (childNodes.length > 0) {
-        const totalX = childNodes.reduce((sum, node) => sum + node.position.x, 0);
-        const avgX = totalX / childNodes.length;
-        const avgY = childNodes[0].position.y;
-        return { x: avgX, y: avgY };
-      }
+  const resolveImageUrl = useCallback((imageLink) => {
+    if (!imageLink) return '';
+    if (imageLink.startsWith('http://') || imageLink.startsWith('https://')) {
+      return imageLink;
     }
-    return { x: 0, y: 0 };
-  };
+    if (imageLink.startsWith('/')) {
+      return `${API_BASE_URL}${imageLink}`;
+    }
+    return imageLink;
+  }, []);
+
+  const sharedImageLink = useMemo(() => {
+    const rootMemberWithImage = data.find((member) => member.parentId === null && member.imageLink);
+    return rootMemberWithImage?.imageLink || '';
+  }, [data]);
+
+  const sharedImageUrl = useMemo(() => resolveImageUrl(sharedImageLink), [resolveImageUrl, sharedImageLink]);
+
+  const getMemberImage = useCallback((member) => {
+    if (sharedImageUrl) {
+      return sharedImageUrl;
+    }
+
+    return resolveImageUrl(member?.imageLink);
+  }, [resolveImageUrl, sharedImageUrl]);
+
 
   const collapseDescendants = (memberId) => {
     const member = data.find(m => m.id === memberId);
@@ -156,35 +222,81 @@ export default function Reactflowchart({ filter }) {
     });
   };
 
-  const findRootForFilter = (memberId) => {
-    const member = data.find(m => m.id === memberId);
-    if (!member) return null;
+  const focusNode = useCallback((nodeId, zoom = 0.8) => {
+    const targetNode = nodes.find((node) => node.id === nodeId && !node.hidden);
 
-    // Check if the member belongs to the filter branch
-    if (member.Branch === filter) {
-      const parent = data.find(m => m.id === member.parentId);
-      // If parent doesn't have the same branch, make this member the root
-      if (!parent || parent.Branch !== filter) {
-        return member.id;
-      }
+    if (!targetNode) {
+      fitView({
+        duration: 700,
+        padding: 0.8,
+        maxZoom: 0.9,
+        minZoom: 0.4,
+      });
+      return;
     }
 
-    // Recursively check the children
-    if (member.childrenIds) {
-      for (const childId of member.childrenIds) {
-        const result = findRootForFilter(childId);
-        if (result) {
-          return result;
+    setCenter(targetNode.position.x + 100, targetNode.position.y + 55, {
+      duration: 700,
+      zoom,
+    });
+  }, [fitView, nodes, setCenter]);
+
+  const expandAllNodes = useCallback(() => {
+    const nextExpandedState = {};
+
+    data.forEach((member) => {
+      if (member.childrenIds?.length) {
+        nextExpandedState[member.id] = true;
+      }
+    });
+
+    setExpandedNodes(nextExpandedState);
+  }, [data]);
+
+  const collapseAllNodes = useCallback(() => {
+    setExpandedNodes({});
+    fitView({
+      duration: 700,
+      padding: 0.8,
+      maxZoom: 0.9,
+      minZoom: 0.4,
+    });
+  }, [fitView]);
+
+  const resetChartView = useCallback(() => {
+    fitView({
+      duration: 700,
+      padding: 0.8,
+      maxZoom: 0.9,
+      minZoom: 0.4,
+    });
+  }, [fitView]);
+
+  const filteredRootNodeId = useMemo(() => {
+    const findRootForFilter = (memberId) => {
+      const member = data.find(m => m.id === memberId);
+      if (!member) return null;
+
+      if (doesMemberMatchFilter(member)) {
+        const parent = data.find(m => m.id === member.parentId);
+        if (!parent || !doesMemberMatchFilter(parent)) {
+          return member.id;
         }
       }
-    }
 
-    return null;
-  };
+      if (member.childrenIds) {
+        for (const childId of member.childrenIds) {
+          const result = findRootForFilter(childId);
+          if (result) {
+            return result;
+          }
+        }
+      }
 
-  const getFilteredRootNode = () => {
-    if (filter) {
-      // Find the root based on the filtering logic
+      return null;
+    };
+
+    if (normalizedFilter) {
       for (const member of data) {
         const rootCandidate = findRootForFilter(member.id);
         if (rootCandidate) {
@@ -193,33 +305,43 @@ export default function Reactflowchart({ filter }) {
       }
     }
 
-    // If no filter is applied, choose the first node with no parent as the root
     const rootCandidates = data.filter(member => member.parentId === null);
     if (rootCandidates.length > 0) {
       return rootCandidates[0].id;
     }
 
-    // Fallback to the first member in the data if no parentless nodes are found
     return data.length > 0 ? data[0].id : null;
-  };
+  }, [data, doesMemberMatchFilter, normalizedFilter]);
 
-  const isNodeVisible = (memberId) => {
-    const rootNodeId = getFilteredRootNode();
-    const member = data.find(m => m.id === memberId);
-    if (!member) return false;
-
-    if (filter && member.Branch !== filter) {
-      return false;
+  const focusRootNode = useCallback(() => {
+    if (filteredRootNodeId) {
+      focusNode(filteredRootNodeId, 0.85);
     }
+  }, [filteredRootNodeId, focusNode]);
 
-    if (memberId === rootNodeId || member.parentId === null) return true;
-    return expandedNodes[member.parentId] && isNodeVisible(member.parentId);
-  };
+  const isNodeVisible = useCallback((memberId) => {
+    const checkVisibility = (id) => {
+      const member = data.find(m => m.id === id);
+      if (!member) return false;
 
-  const generateNodesAndEdges = (g) => {
+      if (!doesMemberMatchFilter(member)) {
+        return false;
+      }
+
+      if (normalizedFilter) {
+        return true;
+      }
+
+      if (id === filteredRootNodeId || member.parentId === null) return true;
+      return expandedNodes[member.parentId] && checkVisibility(member.parentId);
+    };
+
+    return checkVisibility(memberId);
+  }, [data, doesMemberMatchFilter, expandedNodes, filteredRootNodeId, normalizedFilter]);
+
+  const generateNodesAndEdges = useCallback((g) => {
     const generatedNodes = [];
     const generatedEdges = [];
-    const rootNodeId = getFilteredRootNode();
     const childrenByParent = {};
 
     data.forEach(member => {
@@ -242,7 +364,7 @@ export default function Reactflowchart({ filter }) {
                     BPS={member.BPS}
                     Designation={member.designation}
                     Branch={member.Branch}
-                    image={member.imageLink}
+                    image={getMemberImage(member)}
                   />
                 </div>
                 <div style={{
@@ -278,7 +400,9 @@ export default function Reactflowchart({ filter }) {
           hidden: !isVisible,
         });
 
-        if (expandedNodes[member.id]) {
+        const shouldShowChildren = normalizedFilter ? true : expandedNodes[member.id];
+
+        if (shouldShowChildren) {
           member.childrenIds.forEach(childId => {
             if (isNodeVisible(childId)) {
               if (!childrenByParent[member.id]) {
@@ -332,14 +456,14 @@ export default function Reactflowchart({ filter }) {
 
     setNodes(generatedNodes);
     setEdges(generatedEdges);
-  };
+  }, [data, expandedNodes, getMemberImage, hasChildren, isNodeVisible, nodecolor, normalizedFilter, setEdges, setNodes]);
 
   useEffect(() => {
     if (data.length > 0) {
       const g = initializeDagreLayout();
       generateNodesAndEdges(g);
     }
-  }, [expandedNodes, data, filter]);
+  }, [data, generateNodesAndEdges, initializeDagreLayout]);
 
   const onConnect = useCallback(
     (params) => setEdges(eds => addEdge(params, eds)),
@@ -347,56 +471,92 @@ export default function Reactflowchart({ filter }) {
   );
 
   return (
-    <div>
-      <div style={{ width: '100vw', height: '88vh', color: '#000000', background: '#FFFFFF' }}>
-        <ReactFlow
-          className='hide-connectors'
-          nodes={nodes}
-          edges={edges}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onConnect={onConnect}
-          fitView
-          minZoom={0.3}
-          maxZoom={1.2}
-          onNodeClick={(event, node) => {
-            Setposid(node.id);
-            onclick(node.id);
-          }}
-          onNodeDoubleClick={(event, node) => {
-            onDoubleclick(node.id);
-          }}
-        >
-          <Controls />
-          <MiniMap style={{ backgroundColor: '#309e0c' }} />
-        </ReactFlow>
-        {ismodalvisible && modaldataid && (
-          <div style={{
-            position: 'fixed',
-            top: '50%',
-            left: '50%',
-            borderRadius: '14px',
-            transform: 'translate(-50%, -50%)',
-            width: '600px',
-            height: 'auto',
-            padding: '1px',
-            background: 'red',
-            boxShadow: '0px 0px 10px rgba(0, 0, 0, 0.1)',
-            zIndex: 1000,
-            cursor: 'pointer',
-          }}
-            onClick={onmodalclick}
-          >
-            <Modal
-              image={data.find(member => member.id === modaldataid).imageLink}
-              BPS={data.find(member => member.id === modaldataid).BPS}
-              Designation={data.find(member => member.id === modaldataid).designation}
-              Branch={data.find(member => member.id === modaldataid).Branch}
-            />
+    <div className="chart-wrapper">
+      <ReactFlow
+        className='hide-connectors'
+        nodes={nodes}
+        edges={edges}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        onConnect={onConnect}
+        fitView
+        minZoom={0.3}
+        maxZoom={1.2}
+        onNodeClick={(event, node) => {
+          Setposid(node.id);
+          onclick(node.id);
+        }}
+        onNodeDoubleClick={(event, node) => {
+          onDoubleclick(node.id);
+        }}
+      >
+        <Controls />
+        <MiniMap style={{ backgroundColor: '#309e0c' }} />
+        <Panel position="top-left">
+          <div className="chart-controls-panel">
+            <div className="chart-controls-panel__header">
+              <div>
+                <strong>Chart Controls</strong>
+                <p>{filter ? `Filtered by ${filter}` : 'Showing all branches'}</p>
+              </div>
+              <span className="chart-controls-panel__badge">{visibleNodeCount} visible</span>
+            </div>
+
+            <div className="chart-controls-panel__actions">
+              <button type="button" className="chart-controls-panel__btn" onClick={expandAllNodes}>
+                Expand All
+              </button>
+              <button type="button" className="chart-controls-panel__btn" onClick={collapseAllNodes}>
+                Collapse All
+              </button>
+              <button type="button" className="chart-controls-panel__btn" onClick={focusRootNode}>
+                Focus Root
+              </button>
+              <button type="button" className="chart-controls-panel__btn chart-controls-panel__btn--primary" onClick={resetChartView}>
+                Reset View
+              </button>
+            </div>
+
+            <p className="chart-controls-panel__hint">
+              Single-click a card to expand or collapse it. Double-click to view member details.
+            </p>
           </div>
-        )}
-      </div>
-      <Scalechart />
+        </Panel>
+        <Panel position="top-right">
+          <Scalechart />
+        </Panel>
+      </ReactFlow>
+      {ismodalvisible && modaldataid && (
+        <div
+          className="member-modal-overlay"
+          onClick={onmodalclick}
+        >
+          <div className="member-modal">
+            {(() => {
+              const selectedMember = data.find((member) => member.id === modaldataid);
+              if (!selectedMember) return null;
+
+              return (
+            <Modal
+              image={getMemberImage(selectedMember)}
+                  BPS={selectedMember.BPS}
+                  Designation={selectedMember.designation}
+                  Branch={selectedMember.Branch}
+                  Email={selectedMember.email}
+                  ContactNumber={selectedMember.contactNumber}
+            />
+              );
+            })()}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
+Reactflowchart.propTypes = {
+  filter: PropTypes.string.isRequired,
+};
+
+
+

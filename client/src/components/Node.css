@@ -1,38 +1,47 @@
 .node-container {
-  
   font-weight: bold;
-    background-color: #f9f9f9;
-  }
-  .contentbody{
-    display: flex;
-    flex-direction: row;
-    justify-content: space-between;
-    align-items: center;
-    padding-top: 8px;
-    padding-right: 6px;
-    padding-left: 8px;
-    padding-bottom: 6px;
-  }
-  .data{
-    font-size: 1.2em;
-  }
+  background-color: #f9f9f9;
+  width: 100%;
+}
 
-  .member-data{
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 0px;
-    align-items: center;
-  }
-  
-  .image{
-    max-width: 40%;
-    max-height: 40%;
-  }
-  .image img{
-    width: 100%;
-    height: 100%;
-    border-radius: 12px;
-  }
- 
+.contentbody {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 8px;
+  gap: 6px;
+}
+
+.data {
+  font-size: 0.78em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 120px;
+}
+
+.member-data {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  align-items: flex-start;
+  flex: 1;
+  min-width: 0;
+}
+
+.image {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+}
+
+.image img {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
   

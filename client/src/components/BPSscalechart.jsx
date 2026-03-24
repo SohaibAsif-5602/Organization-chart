@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 const BPS_SCALE_1 = [
   { BPS: 21, color: "#FF66B2" },
@@ -29,60 +29,69 @@ const BPS_SCALE_2 = [
   {BPS:"Other",color:'#FF474C'}
 ];
 
-const BPSScaleChart = () => (
-  
-  <div style={{
-    padding: '3px',
-    border: '1px solid #ddd',
-    borderRadius: '5px',
-    fontSize: '0.8em',
-    boxShadow: '0px 0px 5px rgba(0, 0, 0, 0.1)',
-    width: '200px', 
-    position: 'absolute',
-    right: '0',
-    marginTop: '76px',
-    top: '0',
-    color: '#309e0c',
-    backgroundColor: '#E6FFE2'
-  }}>
-    <div style={{marginLeft:'10px',}}><h2>BPS SCALE CHART</h2></div>
-    <div  style={{    display: 'flex',
-}}>
-    <div style={{ flex: 1, marginRight: '10px' }}>
-      <ul style={{ listStyleType: 'none', padding: 0 }}>
-        {BPS_SCALE_1.map(({ BPS, color }) => (
-          <li key={BPS} style={{ display: 'flex', alignItems: 'center', marginBottom: '8px' }}>
-            <div style={{
-              width: '15px',
-              height: '15px',
-              backgroundColor: color,
-              borderRadius: '3px',
-              marginRight: '10px',
-            }}></div>
-            BPS {BPS}
-          </li>
-        ))}
-      </ul>
+const BPSScaleChart = () => {
+  const [collapsed, setCollapsed] = useState(false);
+  return (
+    <div className="bps-panel" style={{ padding: '8px 12px', width: '190px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: collapsed ? 0 : '8px' }}>
+        <h4 style={{ margin: 0 }}>BPS SCALE</h4>
+        <button
+          onClick={() => setCollapsed((c) => !c)}
+          style={{
+            background: 'none',
+            border: 'none',
+            cursor: 'pointer',
+            fontSize: '14px',
+            lineHeight: 1,
+            padding: '2px 4px',
+            color: '#309e0c',
+            fontWeight: 'bold',
+          }}
+          title={collapsed ? 'Expand' : 'Collapse'}
+        >
+          {collapsed ? '▼' : '▲'}
+        </button>
+      </div>
+      {!collapsed && (
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <div style={{ flex: 1 }}>
+            <ul style={{ listStyleType: 'none', padding: 0, margin: 0 }}>
+              {BPS_SCALE_1.map(({ BPS, color }) => (
+                <li key={BPS} style={{ display: 'flex', alignItems: 'center', marginBottom: '5px' }}>
+                  <div style={{
+                    width: '12px',
+                    height: '12px',
+                    backgroundColor: color,
+                    borderRadius: '3px',
+                    marginRight: '6px',
+                    flexShrink: 0,
+                  }}></div>
+                  BPS {BPS}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div style={{ flex: 1 }}>
+            <ul style={{ listStyleType: 'none', padding: 0, margin: 0 }}>
+              {BPS_SCALE_2.map(({ BPS, color }) => (
+                <li key={BPS} style={{ display: 'flex', alignItems: 'center', marginBottom: '5px' }}>
+                  <div style={{
+                    width: '12px',
+                    height: '12px',
+                    backgroundColor: color,
+                    borderRadius: '3px',
+                    marginRight: '6px',
+                    flexShrink: 0,
+                  }}></div>
+                  BPS {BPS}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
-    <div style={{ flex: 1 }}>
-      
-      <ul style={{ listStyleType: 'none', padding: 0 }}>
-        {BPS_SCALE_2.map(({ BPS, color }) => (
-          <li key={BPS} style={{ display: 'flex', alignItems: 'center', marginBottom: '8px' }}>
-            <div style={{
-              width: '15px',
-              height: '15px',
-              backgroundColor: color,
-              borderRadius: '3px',
-              marginRight: '10px',
-            }}></div>
-            BPS {BPS}
-          </li>
-        ))}
-      </ul>
-    </div>
-    </div>
-  </div>
-);
+  );
+};
 
 export default BPSScaleChart;
